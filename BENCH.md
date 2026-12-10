@@ -13,6 +13,7 @@
 2. `engines.node` changed from `>=20` to `24.x` in `package.json`. Vercel takes the Node version from `engines.node` and ignores the project setting: `>=20` gave Node 26. `.node-version` (`24.22.3`) pins Render, and the Dockerfile pins `node:24.22.3-slim` for Railway and Fly.
 3. `vercel.json`: added `framework`, `installCommand`, `buildCommand`, `outputDirectory` and `git.deploymentEnabled: false` in front of the upstream headers and rewrites, which stay.
 4. Added `bench/build.sh`, `bench/serve.sh`, `Caddyfile`, `Dockerfile`, `.dockerignore`, `fly.toml`, `.node-version` and the touch page `src/bench-touch.md`.
+5. Removed on 2026-12-10: `Dockerfile`, `Caddyfile`, `bench/serve.sh` and `fly.toml`. Railway now serves the site as a Website, and with a root `Dockerfile` it runs a container instead. On Railway only, `bench/build.sh` gives each empty output file one newline (`fill_empty_files`), because Railway's Website upload hangs on an empty file.
 
 ## Commands
 
@@ -21,7 +22,6 @@
 | Toolchain | `node --version`, `corepack pnpm --version` (before the install marker) | |
 | Install | `./bench/build.sh install` = `corepack pnpm install --frozen-lockfile` | `::bench::install_start` / `::bench::install_done` |
 | Build | `./bench/build.sh build` = `corepack pnpm run build`, then write `.vitepress/dist/version` | `::bench::build_start` / `::bench::build_done` |
-| Start (Railway, Fly) | `sh /bench/serve.sh` (Caddy) | `::bench::start` / `::bench::listening` |
 | Health | `GET /` returns 200 | |
 
 pnpm is 10.33.0 from `packageManager` through Corepack on every provider. On Render, the first `node` call installs Node and the first `pnpm` call downloads pnpm, so the build script makes both calls before `install_start`.
@@ -32,7 +32,7 @@ Docker image: build stage `node:24.22.3-slim`, final stage `caddy:2.11.9-alpine`
 
 ## Providers
 
-Render and Vercel serve the output from their CDNs, with no instance. Railway and Fly have no static hosting product, so Caddy serves the output from a container. Compare only `build_total` and `e2e` across the four providers.
+Render, Vercel and Railway serve the output from their CDNs, with no instance. Fly has no static hosting product and does not run this fixture. Compare only `build_total` and `e2e` across the four providers.
 
 ### Render
 
@@ -43,10 +43,11 @@ Render and Vercel serve the output from their CDNs, with no instance. Railway an
 
 ### Railway
 
-- Project `bdb-vuejs-docs-static`, environment `production`. https://bdb-vuejs-docs-static-production.up.railway.app
-- Builds the root `Dockerfile` (Railway uses it when it exists). Health check `/`. No variables. One replica in the default region.
+- Website (`kind: WEBSITE`, since 2026-12-10). Project and service `bdb-vuejs-docs-static`, environment `production`, https://bdb-vuejs-docs-static-production.up.railway.app. IDs: project `d08d78b9-c413-4165-b37d-b08a4491010c`, service `dc216a1f-2b6a-470a-b044-31af7c86f9bd`.
+- Source `build-deploy-bench/vuejs-docs-static` branch `main`, built by Railpack. Variables: `RAILPACK_SPA_OUTPUT_DIR=.vitepress/dist`, `RAILPACK_INSTALL_CMD=sh bench/build.sh install`, `RAILPACK_BUILD_CMD=sh bench/build.sh build`, and `BENCH_RUN_ID` (set by the harness before each deploy). No health check: no container runs.
 - Auto-deploy disabled with `serviceInstanceAutoDeployUpdate` and confirmed with `serviceInstanceAutoDeployStatus`.
-- `/version` returns the commit and the Railway deployment ID.
+- `/version` returns the commit and `BENCH_RUN_ID`. VitePress writes an empty `vp-icons.css`, which hung the first Website deploys.
+- Railway drops the `/(.*).png` header rule of `vercel.json` and lines 63 and 65 of `_redirects`, which it cannot compile, and logs them.
 
 ### Vercel
 
@@ -56,6 +57,8 @@ Render and Vercel serve the output from their CDNs, with no instance. Railway an
 - Above the fast-static threshold (10 HTML files, 5 MB), so Vercel runs the build.
 
 ### Fly.io
+
+Fly no longer runs this fixture: it has no static hosting, and the Caddy image files were removed on 2026-12-10. The notes below are from before.
 
 - Org `personal`. App `bdb-vuejs-docs-static`, https://bdb-vuejs-docs-static.fly.dev. One Machine, `iad`, `shared-cpu-1x` with 1 GB (the `fly launch` default). Health check `/`.
 - Deploy: `flyctl deploy --config fly.toml -a bdb-vuejs-docs-static --remote-only --depot=false --ha=false --yes --strategy bluegreen --build-arg BENCH_COMMIT=<sha> --env BENCH_RUN_ID=<id>` from a `git archive` of the commit.
