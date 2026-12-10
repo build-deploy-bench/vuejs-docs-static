@@ -1,3 +1,3 @@
 # Bench touch
 
-2026-12-10-gh20-railway-static-small-r1-184810
+2026-12-10-gh20-vercel-static-small-r2-184836
